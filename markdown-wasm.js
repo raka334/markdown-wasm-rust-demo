@@ -64,8 +64,12 @@ export function parse(markdown, { parseFlags = ParseFlags.DEFAULT, bytes = false
   return bytes ? out.slice() : dec.decode(out);
 }
 
-/** HTML (as `parse` writes it, or as a contenteditable edits it) back to Markdown. */
-export function toMarkdown(html, { bytes = false } = {}) {
-  const out = call(html, (p, n) => wasm.toMarkdownUTF8(p, n, 0, outPtr));
+/**
+ * HTML (as `parse` writes it, or as a contenteditable edits it) back to Markdown.
+ * Pass `editor: true` for a browser's `innerHTML`: the `&nbsp;` a browser inserts to keep
+ * typed spaces visible then becomes a plain space.
+ */
+export function toMarkdown(html, { bytes = false, editor = false } = {}) {
+  const out = call(html, (p, n) => wasm.toMarkdownUTF8(p, n, editor ? 1 : 0, outPtr));
   return bytes ? out.slice() : dec.decode(out);
 }

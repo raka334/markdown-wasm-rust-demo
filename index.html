@@ -142,7 +142,7 @@ let pending = 0;
 function sync() {
   pending = 0;
   const t = performance.now();
-  md.value = toMarkdown(view.innerHTML);
+  md.value = toMarkdown(view.innerHTML, { editor: true });
   const dt = performance.now() - t;
   $("toMd").textContent = `HTML → Markdown: ${fmt(dt)}`;
   $("size").textContent = `${md.value.length.toLocaleString()} chars`;
