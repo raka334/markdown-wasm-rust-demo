@@ -1,0 +1,188 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>markdown-wasm (Rust): two-way Markdown editor</title>
+<meta name="description" content="Edit Markdown or the rendered page. Both stay in sync through one Rust wasm.">
+<style>
+  :root {
+    color-scheme: light dark;
+    --bg: #fbfbfa; --panel: #ffffff; --ink: #1d1d1f; --mute: #6e6e73; --line: #e3e3e0;
+    --accent: #c2410c; --code: #f3f2ef;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: #141414; --panel: #1b1b1b; --ink: #ececec; --mute: #9a9a9a; --line: #2c2c2c; --accent: #fb923c; --code: #252525; }
+  }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; margin: 0; }
+  body {
+    display: grid; grid-template-rows: auto 1fr auto; background: var(--bg); color: var(--ink);
+    font: 15px/1.55 ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+  }
+  header { display: flex; align-items: baseline; gap: 14px; flex-wrap: wrap; padding: 14px 20px 10px; }
+  h1.title { font-size: 17px; margin: 0; letter-spacing: -0.01em; }
+  h1.title span { color: var(--accent); }
+  header p { margin: 0; color: var(--mute); font-size: 13.5px; }
+  main { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; padding: 0 20px; min-height: 0; }
+  @media (max-width: 800px) { main { grid-template-columns: 1fr; grid-template-rows: 1fr 1fr; } }
+  section { display: grid; grid-template-rows: auto 1fr; min-height: 0; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; overflow: hidden; }
+  section > .bar { display: flex; align-items: center; gap: 6px; padding: 7px 10px; border-bottom: 1px solid var(--line); font-size: 12.5px; color: var(--mute); }
+  section > .bar b { color: var(--ink); font-weight: 600; margin-right: auto; }
+  section.active { border-color: color-mix(in srgb, var(--accent) 55%, var(--line)); }
+  .bar button {
+    font: inherit; font-size: 12.5px; min-width: 28px; height: 26px; padding: 0 7px; border-radius: 6px;
+    border: 1px solid var(--line); background: transparent; color: var(--ink); cursor: pointer;
+  }
+  .bar button:hover { background: var(--code); }
+  .bar button:active { transform: scale(0.96); }
+  textarea, #view { width: 100%; height: 100%; overflow: auto; padding: 16px 18px; margin: 0; border: 0; outline: none; background: transparent; color: inherit; }
+  textarea { resize: none; font: 13.5px/1.6 ui-monospace, "SF Mono", Menlo, Consolas, monospace; tab-size: 4; }
+  #view { word-wrap: break-word; }
+  #view > :first-child { margin-top: 0; }
+  #view h1, #view h2 { border-bottom: 1px solid var(--line); padding-bottom: .25em; }
+  #view a.anchor { display: none; }
+  #view a { color: var(--accent); }
+  #view code { background: var(--code); padding: .1em .35em; border-radius: 4px; font-size: .9em; font-family: ui-monospace, "SF Mono", Menlo, monospace; }
+  #view pre { background: var(--code); padding: 12px 14px; border-radius: 8px; overflow: auto; }
+  #view pre code { background: none; padding: 0; }
+  #view blockquote { margin-left: 0; padding-left: 14px; border-left: 3px solid var(--line); color: var(--mute); }
+  #view table { border-collapse: collapse; }
+  #view th, #view td { border: 1px solid var(--line); padding: 5px 10px; }
+  #view img { max-width: 100%; }
+  #view li.task-list-item { list-style: none; }
+  #view li.task-list-item input { margin: 0 .45em 0 -1.3em; }
+  footer { display: flex; gap: 18px; flex-wrap: wrap; padding: 10px 20px 14px; color: var(--mute); font-size: 12.5px; font-variant-numeric: tabular-nums; }
+  footer a { color: inherit; }
+  #err { color: #dc2626; }
+</style>
+</head>
+<body>
+<header>
+  <h1 class="title">markdown-wasm <span>Rust</span></h1>
+  <p>Edit either side. The Markdown and the rendered page stay in sync through one wasm module.</p>
+</header>
+<main>
+  <section id="mdPane">
+    <div class="bar"><b>Markdown</b><button id="reset" title="Restore the sample">Reset</button></div>
+    <textarea id="md" spellcheck="false" aria-label="Markdown source"></textarea>
+  </section>
+  <section id="viewPane">
+    <div class="bar"><b>Rendered (editable)</b>
+      <button data-cmd="bold" title="Bold (⌘B)"><strong>B</strong></button>
+      <button data-cmd="italic" title="Italic (⌘I)"><em>I</em></button>
+      <button data-cmd="strikeThrough" title="Strikethrough"><s>S</s></button>
+      <button data-block="h2" title="Heading">H</button>
+      <button data-block="p" title="Paragraph">¶</button>
+      <button data-cmd="insertUnorderedList" title="Bulleted list">•</button>
+      <button data-cmd="insertOrderedList" title="Numbered list">1.</button>
+      <button data-block="blockquote" title="Quote">❝</button>
+      <button data-cmd="createLink" title="Link">🔗</button>
+    </div>
+    <div id="view" contenteditable="true" spellcheck="false" aria-label="Rendered document"></div>
+  </section>
+</main>
+<footer>
+  <span id="toHtml">Markdown → HTML: …</span>
+  <span id="toMd">HTML → Markdown: …</span>
+  <span id="size"></span>
+  <span id="err"></span>
+  <a href="https://www.npmjs.com/package/@raka334/markdown-wasm">npm: @raka334/markdown-wasm</a>
+</footer>
+<script type="module">
+import { init, parse, toMarkdown } from "./markdown-wasm.js";
+
+const SAMPLE = `# Two-way Markdown
+
+Type on the **left**, or edit the rendered page on the **right**.
+Both sides run through one *Rust* wasm module: [pulldown-cmark](https://github.com/pulldown-cmark/pulldown-cmark)
+for Markdown → HTML, and a small converter for HTML → Markdown.
+
+## What it handles
+
+- Emphasis: *italic*, **bold**, ~~struck~~, \`inline code\`
+- Links like https://github.com and [titled links](https://example.com "Example")
+- Nested lists
+  1. ordered
+  2. lists
+- [x] task lists
+- [ ] still to do
+
+> Quotes, with **formatting** inside.
+
+| Feature | Left | Right |
+|:--|:-:|--:|
+| Edit | yes | yes |
+| Tables | yes | yes |
+
+\`\`\`js
+const html = parse(markdown);
+const back = toMarkdown(html);
+\`\`\`
+
+Anything Markdown cannot say stays as <kbd>inline HTML</kbd>.
+`;
+
+const md = document.getElementById("md");
+const view = document.getElementById("view");
+const $ = (id) => document.getElementById(id);
+const fmt = (ms) => ms < 1 ? `${Math.round(ms * 1000)} µs` : `${ms.toFixed(2)} ms`;
+
+function render() {
+  const t = performance.now();
+  const html = parse(md.value);
+  const dt = performance.now() - t;
+  view.innerHTML = html;
+  $("toHtml").textContent = `Markdown → HTML: ${fmt(dt)}`;
+  $("size").textContent = `${md.value.length.toLocaleString()} chars`;
+}
+
+let pending = 0;
+function sync() {
+  pending = 0;
+  const t = performance.now();
+  md.value = toMarkdown(view.innerHTML);
+  const dt = performance.now() - t;
+  $("toMd").textContent = `HTML → Markdown: ${fmt(dt)}`;
+  $("size").textContent = `${md.value.length.toLocaleString()} chars`;
+  localStorage.setItem("md", md.value);
+}
+const scheduleSync = () => { pending ||= requestAnimationFrame(sync); };
+
+md.addEventListener("input", () => { render(); localStorage.setItem("md", md.value); });
+view.addEventListener("input", scheduleSync);
+// Re-render the edited side once focus leaves it, so it shows the canonical HTML.
+view.addEventListener("blur", () => { if (pending) { cancelAnimationFrame(pending); sync(); } render(); });
+for (const [pane, el] of [["mdPane", md], ["viewPane", view]]) {
+  el.addEventListener("focus", () => $(pane).classList.add("active"));
+  el.addEventListener("blur", () => $(pane).classList.remove("active"));
+}
+// Paste plain text into the rendered page; pasted styling would come back as raw HTML.
+view.addEventListener("paste", (e) => {
+  e.preventDefault();
+  document.execCommand("insertText", false, e.clipboardData.getData("text/plain"));
+});
+document.querySelectorAll(".bar button[data-cmd], .bar button[data-block]").forEach((b) => {
+  b.addEventListener("mousedown", (e) => e.preventDefault()); // keep the selection
+  b.addEventListener("click", () => {
+    view.focus();
+    if (b.dataset.block) document.execCommand("formatBlock", false, `<${b.dataset.block}>`);
+    else if (b.dataset.cmd === "createLink") {
+      const url = prompt("Link URL", "https://");
+      if (url) document.execCommand("createLink", false, url);
+    } else document.execCommand(b.dataset.cmd);
+    scheduleSync();
+  });
+});
+$("reset").addEventListener("click", () => { md.value = SAMPLE; localStorage.removeItem("md"); render(); });
+
+try {
+  await init(new URL("./markdown.wasm", import.meta.url));
+  md.value = localStorage.getItem("md") ?? SAMPLE;
+  render();
+} catch (e) {
+  $("err").textContent = `Could not load the wasm: ${e.message}`;
+}
+</script>
+</body>
+</html>
