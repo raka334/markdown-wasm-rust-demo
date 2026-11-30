@@ -1,0 +1,111 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>MarkRace · markdown rendering benchmark</title>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'><text y='13' font-size='13'>M↓</text></svg>" />
+  <script type="module" crossorigin src="./assets/main-Ce16XD2U.js"></script>
+  <link rel="modulepreload" crossorigin href="./assets/rolldown-runtime-BLXQ4ufn.js">
+  <link rel="modulepreload" crossorigin href="./assets/renderers-C9QJJroC.js">
+  <link rel="stylesheet" crossorigin href="./assets/main-D5WQOV20.css">
+</head>
+<body>
+  <header class="top">
+    <span class="brand">Mark<b>Race</b></span>
+    <nav><a href="#about" data-view="about">About</a><a href="./table.html">Table view</a></nav>
+  </header>
+
+  <!-- Start -->
+  <section class="view" id="view-start">
+    <h1>How fast does your browser render markdown?</h1>
+    <p class="lede">
+      MarkRace renders every file in a markdown dataset with md4w, markdown-wasm
+      and markdown-it, over and over, and turns the timings into one score per renderer.
+    </p>
+    <button class="go" id="start" disabled>Loading…</button>
+    <details class="settings">
+      <summary>Settings</summary>
+      <div class="grid">
+        <label>Dataset
+          <select id="source"></select>
+        </label>
+        <label>Iterations <input id="iterations" type="number" min="3" max="50" value="10" /></label>
+        <label>Min ms per sample <input id="minMs" type="number" min="2" max="200" value="10" /></label>
+        <fieldset>
+          <legend>Renderers</legend>
+          <label class="inline"><input type="checkbox" name="r" value="md4w" checked disabled /> md4w</label>
+          <label class="inline"><input type="checkbox" name="r" value="markdown-wasm" checked /> markdown-wasm</label>
+          <label class="inline"><input type="checkbox" name="r" value="markdown-wasm fork" checked /> markdown-wasm fork (-O3)</label>
+          <label class="inline"><input type="checkbox" name="r" value="markdown-wasm rust" checked /> markdown-wasm rust</label>
+          <label class="inline"><input type="checkbox" name="r" value="markdown-it" checked /> markdown-it</label>
+        </fieldset>
+      </div>
+      <input id="files" type="file" accept=".md,.markdown,text/markdown" multiple hidden />
+    </details>
+    <p class="hint" id="dataset"></p>
+    <p class="hint">Close other tabs and apps first. Keep this tab in front while it runs.</p>
+  </section>
+
+  <!-- Running -->
+  <section class="view" id="view-run" hidden>
+    <div class="ring">
+      <svg viewBox="0 0 120 120" aria-hidden="true">
+        <circle class="track" cx="60" cy="60" r="52" />
+        <circle class="bar" id="ring" cx="60" cy="60" r="52" pathLength="100" />
+      </svg>
+      <div class="pct"><span id="pct">0</span><small>%</small></div>
+    </div>
+    <p class="now" id="now">Warming up…</p>
+    <p class="hint" id="nowSub"></p>
+    <div class="ticker" id="ticker"></div>
+  </section>
+
+  <!-- Score -->
+  <section class="view" id="view-score" hidden>
+    <article class="card">
+      <div class="tabs" id="tabs" role="tablist"></div>
+      <h2 id="cardTitle"></h2>
+      <p class="card-sub" id="cardSub"></p>
+      <div class="chart" id="chart"></div>
+      <div class="axis" id="axis"></div>
+      <footer class="card-foot">
+        <span id="cardMethod"></span>
+        <a href="#about" data-view="about">reproduce</a>
+      </footer>
+    </article>
+    <p class="hint" id="verdict"></p>
+    <div class="actions">
+      <button class="go small" id="again">Test again</button>
+      <button class="ghost" id="showDetails">Details</button>
+      <button class="ghost" id="export">Export JSON</button>
+    </div>
+  </section>
+
+  <!-- Details -->
+  <section class="view wide" id="view-details" hidden>
+    <div class="row">
+      <h2>Per-file breakdown</h2>
+      <button class="ghost" id="backToScore">← Score</button>
+    </div>
+    <p class="hint">Median time per render across iterations. Click a column to sort; sort by "md4w ÷ fastest" to find where md4w loses.</p>
+    <table id="details"></table>
+  </section>
+
+  <!-- About -->
+  <section class="view" id="view-about" hidden>
+    <h2>How the score works</h2>
+    <ol class="about">
+      <li>Before timing, every renderer renders every file once. If any throws, or they disagree on whether a file produces output, the run stops.</li>
+      <li>One warm-up iteration runs untimed.</li>
+      <li>Each iteration renders each file with each renderer. A file is rendered repeatedly for at least the "min ms per sample" setting, so short files still get a precise time. The renderer order rotates every file.</li>
+      <li>Per iteration, a renderer's score is <code>1000 / geometric mean of ms per file</code>: files rendered per second, with every file weighted equally, so one huge file cannot dominate.</li>
+      <li>The result is the mean across iterations, ± the 95% confidence interval. When two renderers' intervals overlap, treat them as tied.</li>
+      <li>The score shown is out of 100: the fastest renderer in the run gets 100, and each other renderer gets its speed as a percentage of that. A score of 75 means 75% of the fastest renderer's speed. The raw files-per-second numbers are in the JSON export.</li>
+      <li>Every render's HTML length is summed and kept, so no engine can skip the work.</li>
+    </ol>
+    <button class="ghost" data-view="start">← Back</button>
+  </section>
+
+</body>
+</html>

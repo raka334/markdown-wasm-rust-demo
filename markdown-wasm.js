@@ -46,7 +46,7 @@ async function load(source = new URL("./markdown.wasm", import.meta.url)) {
 }
 
 function call(input, run) {
-  if (!wasm) throw new Error("@raka334/markdown-wasm: call `await init()` first");
+  if (!wasm) throw new Error("@rapidin/markdown-wasm: call `await init()` first");
   const bytes = typeof input === "string" ? enc.encode(input) : input;
   const p = wasm.malloc(bytes.length || 1);
   new Uint8Array(wasm.memory.buffer, p, bytes.length).set(bytes);
@@ -54,7 +54,7 @@ function call(input, run) {
   wasm.free(p);
   // Memory may have grown during the call, so take fresh views.
   const at = new Uint32Array(wasm.memory.buffer, outPtr, 1)[0];
-  if (at === 0) throw new Error("@raka334/markdown-wasm: input is not valid UTF-8");
+  if (at === 0) throw new Error("@rapidin/markdown-wasm: input is not valid UTF-8");
   return new Uint8Array(wasm.memory.buffer, at, n);
 }
 

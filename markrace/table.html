@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>md4w browser benchmark</title>
+  <script type="module" crossorigin src="./assets/table-B3ijIt1Q.js"></script>
+  <link rel="modulepreload" crossorigin href="./assets/rolldown-runtime-BLXQ4ufn.js">
+  <link rel="modulepreload" crossorigin href="./assets/renderers-C9QJJroC.js">
+  <link rel="stylesheet" crossorigin href="./assets/table-D5Cghluh.css">
+</head>
+<body>
+  <main>
+    <h1>md4w browser benchmark</h1>
+    <p><a href="./">← One-click benchmark</a></p>
+    <p class="muted">
+      md4w vs markdown-wasm vs markdown-it, rendering every file in the dataset.
+      Close other tabs and apps while it runs.
+    </p>
+
+    <section class="controls">
+      <label>Dataset
+        <select id="source"></select>
+      </label>
+      <input id="files" type="file" accept=".md,.markdown,text/markdown" multiple hidden />
+      <label>Rounds <input id="rounds" type="number" min="3" max="50" value="7" /></label>
+      <label>Min time per sample (ms) <input id="minMs" type="number" min="20" max="2000" value="200" /></label>
+      <button id="run">Run benchmark</button>
+    </section>
+
+    <p id="status" class="muted"></p>
+    <div id="dataset"></div>
+    <div id="results"></div>
+  </main>
+</body>
+</html>
