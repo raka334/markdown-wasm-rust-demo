@@ -51,7 +51,7 @@
   #view th, #view td { border: 1px solid var(--line); padding: 5px 10px; }
   #view img { max-width: 100%; }
   #view li.task-list-item { list-style: none; }
-  #view li.task-list-item input { margin: 0 .45em 0 -1.3em; }
+  #view li.task-list-item input { margin: 0 .45em 0 -1.3em; cursor: pointer; }
   footer { display: flex; gap: 18px; flex-wrap: wrap; padding: 10px 20px 14px; color: var(--mute); font-size: 12.5px; font-variant-numeric: tabular-nums; }
   footer a { color: inherit; }
   #err { color: #dc2626; }
@@ -91,7 +91,7 @@
   <a href="https://www.npmjs.com/package/@rapidin/markdown-wasm">npm: @rapidin/markdown-wasm</a>
 </footer>
 <script type="module">
-import { init, parse, toMarkdown } from "./markdown-wasm.js?v=039ace32";
+import { init, parse, toMarkdown } from "./markdown-wasm.js?v=69626731";
 
 const SAMPLE = `# Two-way Markdown
 
@@ -134,6 +134,11 @@ function render() {
   const html = parse(md.value);
   const dt = performance.now() - t;
   view.innerHTML = html;
+  // The HTML writer disables task checkboxes; here they are clickable and kept out of text editing.
+  for (const c of view.querySelectorAll("li > input[type=checkbox], li > p:first-child > input[type=checkbox]")) {
+    c.disabled = false;
+    c.contentEditable = "false";
+  }
   $("toHtml").textContent = `Markdown → HTML: ${fmt(dt)}`;
   $("size").textContent = `${md.value.length.toLocaleString()} chars`;
 }
@@ -152,6 +157,12 @@ const scheduleSync = () => { pending ||= requestAnimationFrame(sync); };
 
 md.addEventListener("input", () => { render(); localStorage.setItem("md", md.value); });
 view.addEventListener("input", scheduleSync);
+// Toggling a task: innerHTML shows the `checked` attribute, not the live state, so mirror it.
+view.addEventListener("change", (e) => {
+  if (e.target.type !== "checkbox") return;
+  e.target.toggleAttribute("checked", e.target.checked);
+  sync();
+});
 // Re-render the edited side once focus leaves it, so it shows the canonical HTML.
 view.addEventListener("blur", () => { if (pending) { cancelAnimationFrame(pending); sync(); } render(); });
 for (const [pane, el] of [["mdPane", md], ["viewPane", view]]) {
@@ -178,7 +189,7 @@ document.querySelectorAll(".bar button[data-cmd], .bar button[data-block]").forE
 $("reset").addEventListener("click", () => { md.value = SAMPLE; localStorage.removeItem("md"); render(); });
 
 try {
-  await init(new URL("./markdown.wasm?v=039ace32", import.meta.url));
+  await init(new URL("./markdown.wasm?v=69626731", import.meta.url));
   md.value = localStorage.getItem("md") ?? SAMPLE;
   render();
 } catch (e) {
