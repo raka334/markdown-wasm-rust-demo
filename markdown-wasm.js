@@ -67,9 +67,75 @@ export function parse(markdown, { parseFlags = ParseFlags.DEFAULT, bytes = false
 /**
  * HTML (as `parse` writes it, or as a contenteditable edits it) back to Markdown.
  * Pass `editor: true` for a browser's `innerHTML`: the `&nbsp;` a browser inserts to keep
- * typed spaces visible then becomes a plain space.
+ * typed spaces visible then becomes a plain space, and its `<br>`s become hard breaks.
  */
 export function toMarkdown(html, { bytes = false, editor = false } = {}) {
+  if (editor) html = editorBreaks(html);
   const out = call(html, (p, n) => wasm.toMarkdownUTF8(p, n, editor ? 1 : 0, outPtr));
   return bytes ? out.slice() : dec.decode(out);
+}
+
+const BLOCK = new Set("address article aside blockquote dd details div dl dt figcaption figure footer form h1 h2 h3 h4 h5 h6 header hr li main nav ol p pre section table tbody td tfoot th thead tr ul".split(" "));
+// Blocks that hold one run of text: two `<br>`s in a row stay two hard breaks there.
+const LINES = new Set("dd dt h1 h2 h3 h4 h5 h6 li p td th".split(" "));
+const VERBATIM = new Set(["pre", "script", "style", "textarea"]);
+const TOKEN = /<!--[\s\S]*?-->|<(\/?)([a-zA-Z][\w-]*)(?:"[^"]*"|'[^']*'|[^'">])*>|[^<]+|</g;
+
+/**
+ * Rewrite the `<br>`s of a browser's `innerHTML`. A browser writes `<br>` for Shift+Enter,
+ * for an empty line, and at the end of a block to keep it open. Between text a `<br>`
+ * becomes the `<br>` + newline that `parse` writes, which reads back as a hard break. Two
+ * or more in a row outside a paragraph end the paragraph. At the edge of a block they go.
+ */
+function editorBreaks(html) {
+  const out = [];
+  let run = []; // tokens since the last block tag: [text, kind], kind "br", "ws" or "text"
+  const stack = [];
+  let verbatim = 0;
+  const flush = () => {
+    const ink = run.map((t, i) => (t[1] === "text" ? i : -1)).filter((i) => i >= 0);
+    const first = ink.length ? ink[0] : run.length;
+    const last = ink.length ? ink[ink.length - 1] : -1;
+    const lines = stack.some((n) => LINES.has(n));
+    for (let i = 0; i < run.length; i++) {
+      const [s, kind] = run[i];
+      if (kind !== "br") out.push(s);
+      else if (i > first && i < last) {
+        let j = i;
+        while (j < last && run[j][1] !== "text") j++;
+        const brs = run.slice(i, j).filter((t) => t[1] === "br").length;
+        if (brs > 1 && !lines) {
+          out.push("<div></div>");
+          i = j - 1;
+        } else out.push("<br>\n");
+      }
+    }
+    run = [];
+  };
+  for (const m of html.matchAll(TOKEN)) {
+    const [s, close, tag] = m;
+    const name = tag?.toLowerCase();
+    if (verbatim || !name) {
+      if (!verbatim) run.push([s, /^\s*$/.test(s) ? "ws" : "text"]);
+      else out.push(s);
+      if (verbatim && name && VERBATIM.has(name)) verbatim += close ? -1 : 1;
+      continue;
+    }
+    if (VERBATIM.has(name) && !close) {
+      flush();
+      out.push(s);
+      verbatim = 1;
+    } else if (name === "br") {
+      run.push([s, "br"]);
+    } else if (BLOCK.has(name)) {
+      flush();
+      out.push(s);
+      if (close) stack.lastIndexOf(name) >= 0 && stack.splice(stack.lastIndexOf(name));
+      else if (name !== "hr") stack.push(name);
+    } else {
+      run.push([s, close ? "ws" : "text"]);
+    }
+  }
+  flush();
+  return out.join("");
 }
