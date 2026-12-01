@@ -91,7 +91,7 @@
   <a href="https://www.npmjs.com/package/@rapidin/markdown-wasm">npm: @rapidin/markdown-wasm</a>
 </footer>
 <script type="module">
-import { init, parse, toMarkdown } from "./markdown-wasm.js?v=69626731";
+import { init, parse, toMarkdown } from "./markdown-wasm.js?v=8f8909a6";
 
 const SAMPLE = `# Two-way Markdown
 
@@ -189,7 +189,7 @@ document.querySelectorAll(".bar button[data-cmd], .bar button[data-block]").forE
 $("reset").addEventListener("click", () => { md.value = SAMPLE; localStorage.removeItem("md"); render(); });
 
 try {
-  await init(new URL("./markdown.wasm?v=69626731", import.meta.url));
+  await init(new URL("./markdown.wasm?v=8f8909a6", import.meta.url));
   md.value = localStorage.getItem("md") ?? SAMPLE;
   render();
 } catch (e) {
