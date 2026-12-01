@@ -70,8 +70,8 @@ export function parse(markdown, { parseFlags = ParseFlags.DEFAULT, bytes = false
  * typed spaces visible then becomes a plain space, and its `<br>`s become hard breaks.
  */
 export function toMarkdown(html, { bytes = false, editor = false } = {}) {
-  if (editor) html = editorBreaks(html);
-  const out = call(html, (p, n) => wasm.toMarkdownUTF8(p, n, editor ? 1 : 0, outPtr));
+  if (editor) html = editorHTML(html);
+  const out = call(html, (p, n) => wasm.toMarkdownUTF8(p, n, 0, outPtr));
   return bytes ? out.slice() : dec.decode(out);
 }
 
@@ -79,15 +79,32 @@ const BLOCK = new Set("address article aside blockquote dd details div dl dt fig
 // Blocks that hold one run of text: two `<br>`s in a row stay two hard breaks there.
 const LINES = new Set("dd dt h1 h2 h3 h4 h5 h6 li p td th".split(" "));
 const VERBATIM = new Set(["pre", "script", "style", "textarea"]);
+const NBSP = "\u00a0|&nbsp;|&NonBreakingSpace;|&#0*160;|&#[xX]0*[aA]0;";
+const NBSP_ANY = new RegExp(NBSP, "g");
+const SPACE_BEFORE = new RegExp(`(?:\\s|${NBSP})$`);
+const SPACE_AFTER = new RegExp(`^(?:\\s|${NBSP})`);
 const TOKEN = /<!--[\s\S]*?-->|<(\/?)([a-zA-Z][\w-]*)(?:"[^"]*"|'[^']*'|[^'">])*>|[^<]+|</g;
 
 /**
- * Rewrite the `<br>`s of a browser's `innerHTML`. A browser writes `<br>` for Shift+Enter,
+ * A browser writes a non-breaking space wherever a plain one would collapse: at the edge of
+ * a text run and next to another space. Those become plain spaces. One between two words
+ * stays `&nbsp;`.
+ */
+function editorSpaces(s) {
+  return s.replace(NBSP_ANY, (m, at) => {
+    const before = s.slice(0, at), after = s.slice(at + m.length);
+    return !before || !after || SPACE_BEFORE.test(before) || SPACE_AFTER.test(after) ? " " : "&nbsp;";
+  });
+}
+
+/**
+ * Clean up a browser's `innerHTML` before conversion: its non-breaking spaces (see
+ * `editorSpaces`) and its `<br>`s. A browser writes `<br>` for Shift+Enter,
  * for an empty line, and at the end of a block to keep it open. Between text a `<br>`
  * becomes the `<br>` + newline that `parse` writes, which reads back as a hard break. Two
  * or more in a row outside a paragraph end the paragraph. At the edge of a block they go.
  */
-function editorBreaks(html) {
+function editorHTML(html) {
   const out = [];
   let run = []; // tokens since the last block tag: [text, kind], kind "br", "ws" or "text"
   const stack = [];
@@ -116,8 +133,12 @@ function editorBreaks(html) {
     const [s, close, tag] = m;
     const name = tag?.toLowerCase();
     if (verbatim || !name) {
-      if (!verbatim) run.push([s, /^\s*$/.test(s) ? "ws" : "text"]);
-      else out.push(s);
+      if (verbatim) out.push(s);
+      else if (s.startsWith("<")) run.push([s, "text"]);
+      else {
+        const t = editorSpaces(s);
+        run.push([t, /^\s*$/.test(t) ? "ws" : "text"]);
+      }
       if (verbatim && name && VERBATIM.has(name)) verbatim += close ? -1 : 1;
       continue;
     }
